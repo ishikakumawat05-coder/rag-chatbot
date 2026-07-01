@@ -1,0 +1,19 @@
+# Core API server
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+requests>=2.31.0
+
+# Vector DB & local embeddings
+chromadb>=0.5.0
+sentence-transformers>=3.0.0
+
+# Document parsing
+PyMuPDF>=1.24.0
+python-docx>=1.1.0
+
+# Image support
+Pillow>=10.0.0
+
+# Utilities
+pydantic>=2.0.0

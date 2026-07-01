@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Intellidoc — Local Marketing RAG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --ink:       #1a1a2e;
+  --ink-2:     #2d2d44;
+  --ink-3:     #4a4a6a;
+  --muted:     #8888aa;
+  --line:      #e8e8f0;
+  --surface:   #f7f7fc;
+  --white:     #ffffff;
+  --gold:      #c9a84c;
+  --gold-lt:   #f5e9c8;
+  --gold-dk:   #a07830;
+  --accent:    #2a52be;
+  --accent-lt: #eef1fc;
+  --green:     #1a7a4a;
+  --green-lt:  #eaf5ef;
+  --red:       #b03030;
+  --red-lt:    #faeaea;
+  --amber:     #b06820;
+  --amber-lt:  #fef3e2;
+  --shadow-lg: 0 12px 40px rgba(26,26,46,.13);
+  --r:         10px;
+  --r-lg:      16px;
+  --sidebar-w: 280px;
+  --serif:     'Playfair Display', Georgia, serif;
+  --sans:      'DM Sans', system-ui, sans-serif;
+  --mono:      'DM Mono', monospace;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: var(--sans); background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.6; }
+button { font-family: inherit; cursor: pointer; border: none; background: none; }
+input, textarea { font-family: inherit; }
+svg { display: block; flex-shrink: 0; }
+
+/* Layout */
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: var(--sidebar-w); background: var(--ink); color: var(--white);
+  display: flex; flex-direction: column; flex-shrink: 0;
+  box-shadow: 4px 0 20px rgba(0,0,0,.15); position: relative; z-index: 10;
+}
+.sidebar-header { padding: 24px 20px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.brand-icon {
+  width: 34px; height: 34px; background: var(--gold); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+}
+.brand-name { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--white); }
+.brand-sub { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; margin-left: 44px; margin-top: -2px; }
+
+/* Model status badge */
+.model-badge {
+  margin: 10px 20px 0;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  font-size: 11px;
+  display: flex; align-items: center; gap: 7px;
+  font-family: var(--mono);
+}
+.model-badge.ok     { background: rgba(26,122,74,.25); color: #6fdfaa; border: 1px solid rgba(26,122,74,.4); }
+.model-badge.warn   { background: rgba(176,104,32,.25); color: #ffc97a; border: 1px solid rgba(176,104,32,.4); }
+.model-badge.error  { background: rgba(176,48,48,.25); color: #ffaaaa; border: 1px solid rgba(176,48,48,.4); }
+.model-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.model-dot.ok    { background: #6fdfaa; animation: pulse 2s infinite; }
+.model-dot.warn  { background: #ffc97a; }
+.model-dot.error { background: #ff8888; }
+@keyframes pulse {
+  0%,100% { opacity: 1; } 50% { opacity: .4; }
+}
+
+.btn-new-chat {
+  margin: 14px 20px; padding: 10px 16px; background: var(--gold); color: var(--ink);
+  border-radius: var(--r); font-weight: 500; font-size: 13px;
+  display: flex; align-items: center; gap: 8px; transition: background .15s, transform .1s;
+}
+.btn-new-chat:hover { background: #d4b060; transform: translateY(-1px); }
+
+.sidebar-tabs { display: flex; padding: 0 20px; gap: 4px; margin-bottom: 8px; }
+.tab-btn {
+  flex: 1; padding: 7px 4px; font-size: 12px; font-weight: 500; color: var(--muted);
+  border-radius: var(--r); text-align: center; transition: all .15s;
+}
+.tab-btn.active { background: rgba(255,255,255,.1); color: var(--white); }
+.tab-btn:hover:not(.active) { color: rgba(255,255,255,.7); }
+
+.sidebar-panel { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.sidebar-panel::-webkit-scrollbar { width: 4px; }
+.sidebar-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 4px; }
+.panel-section { display: none; }
+.panel-section.active { display: block; }
+
+.section-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); padding: 8px 10px 4px; }
+
+.session-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px;
+  border-radius: var(--r); cursor: pointer; margin-bottom: 2px; transition: background .12s; position: relative;
+}
+.session-item:hover { background: rgba(255,255,255,.06); }
+.session-item.active { background: rgba(201,168,76,.15); }
+.session-item.active .session-name { color: var(--gold); }
+.session-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.session-item.active .session-dot { background: var(--gold); }
+.session-text { flex: 1; overflow: hidden; }
+.session-name { font-size: 13px; font-weight: 500; color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-meta { font-size: 11px; color: var(--muted); }
+.session-del { opacity: 0; color: var(--muted); padding: 2px; border-radius: 4px; transition: opacity .12s; }
+.session-item:hover .session-del { opacity: 1; }
+.session-del:hover { color: #ff6b6b; }
+
+.doc-item {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+  border-radius: var(--r); cursor: pointer; margin-bottom: 2px; transition: background .12s;
+}
+.doc-item:hover { background: rgba(255,255,255,.06); }
+.doc-ext-badge { font-family: var(--mono); font-size: 9px; font-weight: 500; padding: 2px 5px; border-radius: 4px; text-transform: uppercase; flex-shrink: 0; letter-spacing: .5px; }
+.ext-pdf  { background: #6b2929; color: #ffaaaa; }
+.ext-docx { background: #1a3a6b; color: #aaccff; }
+.ext-txt  { background: #2a4a2a; color: #aaffaa; }
+.ext-img  { background: #4a2a6b; color: #ddaaff; }
+.doc-name { font-size: 12px; color: rgba(255,255,255,.8); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-actions { display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.doc-item:hover .doc-actions { opacity: 1; }
+.doc-action-btn { width: 22px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: all .12s; }
+.doc-action-btn:hover { background: rgba(255,255,255,.12); color: var(--white); }
+
+.sidebar-empty { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 13px; }
+
+/* ── Main ── */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--white); }
+
+.topbar {
+  height: 58px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; padding: 0 24px; gap: 12px; flex-shrink: 0; background: var(--white);
+}
+.session-title { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); flex: 1; }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+.topbar-btn {
+  display: flex; align-items: center; gap: 6px; padding: 7px 14px;
+  border-radius: var(--r); font-size: 13px; font-weight: 500; color: var(--ink-3);
+  border: 1px solid var(--line); background: var(--surface); transition: all .15s;
+}
+.topbar-btn:hover { border-color: var(--gold); color: var(--gold-dk); background: var(--gold-lt); }
+
+/* Ollama status in topbar */
+.ollama-status {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  border: 1px solid; transition: all .2s;
+}
+.ollama-status.ok    { background: var(--green-lt); color: var(--green); border-color: rgba(26,122,74,.2); }
+.ollama-status.error { background: var(--red-lt);   color: var(--red);   border-color: rgba(176,48,48,.2); }
+.ollama-status.warn  { background: var(--amber-lt); color: var(--amber); border-color: rgba(176,104,32,.2); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.ollama-status.ok .status-dot    { background: var(--green); animation: glow 2s infinite; }
+.ollama-status.error .status-dot { background: var(--red); }
+.ollama-status.warn .status-dot  { background: var(--amber); }
+@keyframes glow { 0%,100% { box-shadow: 0 0 0 2px rgba(26,122,74,.2); } 50% { box-shadow: 0 0 0 4px rgba(26,122,74,.2); } }
+
+/* ── Chat ── */
+.chat-area { flex: 1; overflow-y: auto; padding: 28px 0; scroll-behavior: smooth; }
+.chat-area::-webkit-scrollbar { width: 6px; }
+.chat-area::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.messages-inner { max-width: 780px; margin: 0 auto; padding: 0 24px; }
+
+/* Ollama offline banner */
+.offline-banner {
+  background: var(--amber-lt); border: 1px solid rgba(176,104,32,.25);
+  border-radius: var(--r); padding: 14px 18px; margin-bottom: 24px;
+  font-size: 13.5px; color: var(--amber); line-height: 1.7;
+}
+.offline-banner strong { color: var(--ink); }
+.offline-banner code { font-family: var(--mono); background: rgba(0,0,0,.07); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+.welcome {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 60vh; text-align: center; animation: fadeIn .5s ease;
+}
+.welcome-icon { width: 72px; height: 72px; background: var(--gold-lt); border: 2px solid var(--gold); border-radius: 18px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; font-size: 32px; }
+.welcome h2 { font-family: var(--serif); font-size: 28px; color: var(--ink); margin-bottom: 12px; }
+.welcome p { color: var(--muted); font-size: 15px; max-width: 420px; line-height: 1.7; }
+.welcome-model { margin-top: 12px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.welcome-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 28px; }
+.chip { padding: 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; font-size: 13px; color: var(--ink-3); cursor: pointer; transition: all .15s; }
+.chip:hover { border-color: var(--gold); color: var(--gold-dk); background: var(--gold-lt); }
+
+@keyframes fadeIn  { from { opacity:0; } to { opacity:1; } }
+@keyframes slideUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+.msg { display: flex; gap: 14px; margin-bottom: 24px; animation: slideUp .25s ease; }
+.msg-avatar { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; margin-top: 2px; }
+.msg.user .msg-avatar      { background: var(--ink); color: var(--white); }
+.msg.assistant .msg-avatar { background: var(--gold-lt); color: var(--gold-dk); border: 1px solid var(--gold); font-size: 16px; }
+.msg-body { flex: 1; }
+.msg-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.msg-role { font-size: 13px; font-weight: 500; color: var(--ink); }
+.msg-time { font-size: 11px; color: var(--muted); }
+.msg-elapsed { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.msg-model-tag { font-size: 10px; font-family: var(--mono); padding: 2px 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; color: var(--muted); }
+.msg-content { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 14px 18px; font-size: 14.5px; line-height: 1.75; color: var(--ink-2); }
+.msg.user .msg-content { background: var(--ink); color: rgba(255,255,255,.92); border: none; border-radius: 14px 4px 14px 14px; }
+.msg.user { flex-direction: row-reverse; }
+.msg.user .msg-meta { flex-direction: row-reverse; }
+.msg-content h1,.msg-content h2,.msg-content h3 { font-family: var(--serif); margin: 16px 0 8px; color: var(--ink); }
+.msg-content h1 { font-size: 20px; } .msg-content h2 { font-size: 17px; } .msg-content h3 { font-size: 15px; }
+.msg-content p { margin-bottom: 10px; }
+.msg-content ul,.msg-content ol { padding-left: 20px; margin-bottom: 10px; }
+.msg-content li { margin-bottom: 4px; }
+.msg-content strong { color: var(--ink); font-weight: 600; }
+.msg-content code { font-family: var(--mono); background: rgba(0,0,0,.06); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+.msg-content pre { background: var(--ink); color: #e0e0f0; padding: 14px 16px; border-radius: var(--r); overflow-x: auto; margin: 10px 0; font-family: var(--mono); font-size: 13px; }
+.msg-content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+.msg-content th { background: var(--ink); color: var(--white); padding: 8px 12px; text-align: left; font-weight: 500; }
+.msg-content td { padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.msg-content tr:nth-child(even) td { background: var(--surface); }
+
+.sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.source-tag { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; background: var(--accent-lt); border: 1px solid rgba(42,82,190,.15); border-radius: 20px; font-size: 12px; color: var(--accent); cursor: pointer; transition: all .12s; }
+.source-tag:hover { background: var(--accent); color: var(--white); }
+.source-score { font-family: var(--mono); font-size: 10px; opacity: .7; }
+.intent-badge { padding: 2px 8px; background: var(--gold-lt); color: var(--gold-dk); border-radius: 20px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .5px; }
+
+.typing { display: flex; align-items: center; gap: 5px; padding: 14px 18px; }
+.typing span { width: 7px; height: 7px; background: var(--muted); border-radius: 50%; animation: bounce 1.2s ease-in-out infinite; }
+.typing span:nth-child(2) { animation-delay: .2s; }
+.typing span:nth-child(3) { animation-delay: .4s; }
+@keyframes bounce { 0%,60%,100% { transform:translateY(0); } 30% { transform:translateY(-6px); } }
+
+/* Input */
+.input-bar { padding: 16px 24px 20px; border-top: 1px solid var(--line); background: var(--white); flex-shrink: 0; }
+.input-inner { max-width: 780px; margin: 0 auto; }
+.input-row { display: flex; gap: 10px; align-items: flex-end; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 10px 10px 16px; transition: border-color .15s, box-shadow .15s; }
+.input-row:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-lt); }
+.query-input { flex: 1; border: none; background: transparent; font-size: 14.5px; color: var(--ink); outline: none; resize: none; max-height: 140px; line-height: 1.5; padding-top: 2px; }
+.query-input::placeholder { color: var(--muted); }
+.btn-send { width: 40px; height: 40px; background: var(--ink); color: var(--white); border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, transform .1s; }
+.btn-send:hover { background: var(--gold-dk); transform: scale(1.05); }
+.btn-send:active { transform: scale(.96); }
+.btn-send:disabled { background: var(--muted); transform: none; cursor: not-allowed; }
+.input-hints { display: flex; gap: 16px; margin-top: 8px; padding-left: 4px; }
+.hint { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.hint kbd { font-family: var(--mono); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+
+/* Upload modal */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,26,46,.5); z-index: 100; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--white); border-radius: var(--r-lg); padding: 28px; width: 480px; max-width: 95vw; box-shadow: var(--shadow-lg); animation: popIn .2s ease; }
+@keyframes popIn { from { opacity:0; transform:scale(.95); } to { opacity:1; transform:scale(1); } }
+.modal-title { font-family: var(--serif); font-size: 20px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+.modal-close { margin-left: auto; width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: all .12s; }
+.modal-close:hover { background: var(--surface); color: var(--ink); }
+.upload-zone { border: 2px dashed var(--line); border-radius: var(--r-lg); padding: 32px 24px; text-align: center; cursor: pointer; transition: all .15s; margin: 12px 0; display: block; }
+.upload-zone:hover,.upload-zone.dragging { border-color: var(--gold); background: var(--gold-lt); }
+.upload-zone input { display: none; }
+.upload-icon { font-size: 32px; margin-bottom: 12px; }
+.upload-text { font-size: 14px; color: var(--ink-3); }
+.upload-text strong { color: var(--gold-dk); }
+.upload-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.upload-progress { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; margin-top: 12px; display: flex; align-items: center; gap: 12px; font-size: 13px; animation: slideUp .2s ease; }
+.upload-progress.success { border-color: var(--green); background: var(--green-lt); color: var(--green); }
+.upload-progress.error   { border-color: var(--red);   background: var(--red-lt);   color: var(--red); }
+.upload-progress.loading { color: var(--muted); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Toast */
+.toast { position: fixed; bottom: 28px; right: 28px; background: var(--ink); color: var(--white); padding: 12px 18px; border-radius: var(--r); font-size: 13.5px; box-shadow: var(--shadow-lg); z-index: 200; transform: translateY(80px); opacity: 0; transition: all .25s ease; }
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.success { background: var(--green); }
+.toast.error   { background: var(--red); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a1a2e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <span class="brand-name">Intellidoc</span>
+      </div>
+      <div class="brand-sub">100% Local · No API Key</div>
+      <!-- Ollama model badge -->
+      <div class="model-badge warn" id="model-badge">
+        <div class="model-dot warn"></div>
+        <span id="model-badge-text">Connecting…</span>
+      </div>
+    </div>
+
+    <button class="btn-new-chat" onclick="newSession()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      New Conversation
+    </button>
+
+    <div class="sidebar-tabs">
+      <button class="tab-btn active" onclick="switchTab('chats', this)">Chats</button>
+      <button class="tab-btn" onclick="switchTab('docs', this)">Documents</button>
+    </div>
+
+    <div class="sidebar-panel">
+      <div class="panel-section active" id="panel-chats">
+        <div class="section-label">Recent</div>
+        <div id="session-list"><div class="sidebar-empty">No conversations yet</div></div>
+      </div>
+      <div class="panel-section" id="panel-docs">
+        <div class="section-label">Uploaded Files</div>
+        <div id="doc-list"><div class="sidebar-empty">No documents uploaded</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="topbar">
+      <div class="session-title" id="session-title">Marketing Intelligence Hub</div>
+      <div class="topbar-actions">
+        <div class="ollama-status warn" id="ollama-status">
+          <div class="status-dot"></div>
+          <span id="ollama-status-text">Checking Ollama…</span>
+        </div>
+        <button class="topbar-btn" onclick="openUploadModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          Upload
+        </button>
+      </div>
+    </div>
+
+    <div class="chat-area" id="chat-area">
+      <div class="messages-inner" id="messages">
+        <div class="welcome" id="welcome-screen">
+          <div class="welcome-icon">📊</div>
+          <h2>Hello, Marketing Team</h2>
+          <p>Ask anything about your company documents. Running fully local — no internet or API key needed.</p>
+          <div class="welcome-model" id="welcome-model-info">Loading model info…</div>
+          <div class="welcome-chips">
+            <div class="chip" onclick="sendChip('Summarize all uploaded documents')">📋 Summarize documents</div>
+            <div class="chip" onclick="sendChip('What tables are in the documents?')">📊 Find tables</div>
+            <div class="chip" onclick="sendChip('Describe any images or charts in the documents')">🖼️ Analyze images</div>
+            <div class="chip" onclick="sendChip('What are the key marketing insights?')">💡 Key insights</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <div class="input-inner">
+        <div class="input-row">
+          <textarea class="query-input" id="query-input" placeholder="Ask about your documents…" rows="1"
+            onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+          <button class="btn-send" id="send-btn" onclick="sendMessage()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+        <div class="input-hints">
+          <span class="hint"><kbd>Enter</kbd> send</span>
+          <span class="hint"><kbd>Shift+Enter</kbd> new line</span>
+          <span class="hint" id="hint-model" style="margin-left:auto;font-family:var(--mono)"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Upload Modal -->
+<div class="modal-overlay" id="upload-modal">
+  <div class="modal">
+    <div class="modal-title">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--gold-dk)" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+      Upload Documents
+      <button class="modal-close" onclick="closeUploadModal()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <label class="upload-zone" id="upload-zone" for="file-input">
+      <input type="file" id="file-input" multiple accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.webp" onchange="handleFiles(this.files)"/>
+      <div class="upload-icon">📂</div>
+      <div class="upload-text">Drop files here or <strong>click to browse</strong></div>
+      <div class="upload-sub">PDF · DOCX · TXT · PNG · JPG · WEBP</div>
+    </label>
+    <div id="upload-results"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let currentSession = null;
+let isLoading      = false;
+let ollamaOk       = false;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  await checkOllama();
+  await loadSessions();
+  await loadDocs();
+  const sessions = await fetchSessions();
+  if (sessions.length === 0) await newSession();
+  else switchToSession(sessions[0]);
+  // Re-check Ollama every 30s
+  setInterval(checkOllama, 30000);
+})();
+
+// ── Ollama status ─────────────────────────────────────────────────────────────
+async function checkOllama() {
+  try {
+    const r  = await fetch(`${API}/model-info`, { signal: AbortSignal.timeout(4000) });
+    const d  = await r.json();
+    ollamaOk = d.ollama_running;
+
+    const badge  = document.getElementById('model-badge');
+    const status = document.getElementById('ollama-status');
+    const st     = document.getElementById('ollama-status-text');
+    const btext  = document.getElementById('model-badge-text');
+    const hintM  = document.getElementById('hint-model');
+    const wInfo  = document.getElementById('welcome-model-info');
+
+    if (d.ollama_running) {
+      badge.className  = 'model-badge ok';
+      badge.querySelector('.model-dot').className = 'model-dot ok';
+      btext.textContent = d.chat_model;
+
+      status.className = 'ollama-status ok';
+      st.textContent   = `${d.chat_model} · local`;
+
+      if (hintM) hintM.textContent = `model: ${d.chat_model}`;
+      if (wInfo) wInfo.textContent = `Running: ${d.chat_model} · Vision: ${d.vision_model} · ${d.embedder}`;
+
+      // Remove offline banner if present
+      document.getElementById('offline-banner')?.remove();
+    } else {
+      badge.className  = 'model-badge error';
+      badge.querySelector('.model-dot').className = 'model-dot error';
+      btext.textContent = 'Ollama offline';
+
+      status.className = 'ollama-status error';
+      st.textContent   = 'Ollama offline';
+
+      if (wInfo) wInfo.textContent = 'Ollama is not running — see setup instructions below';
+      showOfflineBanner();
+    }
+  } catch {
+    ollamaOk = false;
+    document.getElementById('ollama-status').className = 'ollama-status error';
+    document.getElementById('ollama-status-text').textContent = 'Backend offline';
+    document.getElementById('model-badge').className = 'model-badge error';
+    document.getElementById('model-badge-text').textContent = 'Backend offline';
+  }
+}
+
+function showOfflineBanner() {
+  if (document.getElementById('offline-banner')) return;
+  const msgs = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.id        = 'offline-banner';
+  div.className = 'offline-banner';
+  div.innerHTML = `
+    <strong>⚠️ Ollama is not running.</strong><br>
+    To start: open a terminal and run <code>ollama serve</code><br>
+    Then pull a model: <code>ollama pull llama3.2</code> and <code>ollama pull llava</code><br>
+    <a href="https://ollama.com" target="_blank" style="color:var(--amber);text-decoration:underline">Download Ollama →</a>
+  `;
+  msgs.insertBefore(div, msgs.firstChild);
+}
+
+// ── Sessions ──────────────────────────────────────────────────────────────────
+async function fetchSessions() {
+  try { return await (await fetch(`${API}/sessions`)).json(); }
+  catch { return []; }
+}
+
+async function loadSessions() {
+  const sessions = await fetchSessions();
+  const el       = document.getElementById('session-list');
+  if (!sessions.length) { el.innerHTML = '<div class="sidebar-empty">No conversations yet</div>'; return; }
+  el.innerHTML = sessions.map(s => `
+    <div class="session-item ${currentSession === s.id ? 'active' : ''}" onclick="switchToSession(${JSON.stringify(s).replace(/"/g, '&quot;')})">
+      <div class="session-dot"></div>
+      <div class="session-text">
+        <div class="session-name">${esc(s.preview || 'New chat')}</div>
+        <div class="session-meta">${s.count} messages</div>
+      </div>
+      <button class="session-del" onclick="delSession(event,'${s.id}')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+async function switchToSession(s) {
+  currentSession = s.id;
+  document.getElementById('session-title').textContent = s.preview || 'Conversation';
+  document.getElementById('messages').innerHTML = '';
+  try {
+    const d = await (await fetch(`${API}/sessions/${s.id}/history`)).json();
+    if (d.history && d.history.length) {
+      d.history.forEach(msg => {
+        if (msg.role === 'user')      appendUserMsg(msg.content, msg.ts);
+        if (msg.role === 'assistant') appendAssistantMsg(msg.content, [], 'general', null, null, msg.ts);
+      });
+    } else { showWelcome(); }
+  } catch { showWelcome(); }
+  await loadSessions();
+}
+
+async function newSession() {
+  const d = await (await fetch(`${API}/sessions/new`, { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })).json();
+  currentSession = d.session_id;
+  document.getElementById('session-title').textContent = 'New Conversation';
+  document.getElementById('messages').innerHTML = '';
+  showWelcome();
+  await loadSessions();
+}
+
+async function delSession(e, sid) {
+  e.stopPropagation();
+  await fetch(`${API}/sessions/${sid}`, { method:'DELETE' });
+  if (currentSession === sid) { currentSession = null; await newSession(); }
+  await loadSessions();
+}
+
+// ── Documents ─────────────────────────────────────────────────────────────────
+async function loadDocs() {
+  try {
+    const docs = await (await fetch(`${API}/documents`)).json();
+    const el   = document.getElementById('doc-list');
+    if (!docs.length) { el.innerHTML = '<div class="sidebar-empty">Upload your first document</div>'; return; }
+    el.innerHTML = docs.map(d => `
+      <div class="doc-item">
+        <span class="doc-ext-badge ${extClass(d.ext)}">${d.ext.replace('.','')}</span>
+        <span class="doc-name" title="${esc(d.name)}">${esc(d.name)}</span>
+        <div class="doc-actions">
+          <button class="doc-action-btn" title="Open" onclick="openFile('${esc(d.name)}')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg>
+          </button>
+          <button class="doc-action-btn" title="Download" onclick="downloadFile('${esc(d.name)}')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          </button>
+          <button class="doc-action-btn" title="Summarize" onclick="summarizeDoc('${esc(d.name)}')">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+function extClass(ext) {
+  if (ext==='.pdf') return 'ext-pdf';
+  if (['.docx','.doc'].includes(ext)) return 'ext-docx';
+  if (ext==='.txt') return 'ext-txt';
+  return 'ext-img';
+}
+async function openFile(name) {
+  await fetch(`${API}/documents/${encodeURIComponent(name)}/open`, { method:'POST' });
+  toast(`Opening ${name}…`, 'success');
+}
+function downloadFile(name) { window.open(`${API}/documents/${encodeURIComponent(name)}/download`); }
+async function summarizeDoc(name) { if (currentSession) await sendQuery(`Summarize the document: ${name}`); }
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+function handleKey(e) { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
+function autoResize(el) { el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,140)+'px'; }
+
+async function sendMessage() {
+  const input = document.getElementById('query-input');
+  const query = input.value.trim();
+  if (!query || isLoading) return;
+  input.value = ''; input.style.height = 'auto';
+  await sendQuery(query);
+}
+
+function sendChip(text) { document.getElementById('query-input').value = text; sendMessage(); }
+
+async function sendQuery(query) {
+  if (!currentSession) await newSession();
+  document.getElementById('welcome-screen')?.remove();
+  document.getElementById('offline-banner')?.remove();
+
+  appendUserMsg(query, new Date().toISOString());
+  showTyping();
+  setLoading(true);
+
+  try {
+    const r = await fetch(`${API}/chat`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ query, session_id: currentSession }),
+    });
+    if (!r.ok) { const e = await r.json(); throw new Error(e.detail || 'Server error'); }
+    const d = await r.json();
+    removeTyping();
+    appendAssistantMsg(d.answer, d.sources, d.intent, d.elapsed, d.model, new Date().toISOString());
+    await loadSessions();
+  } catch(e) {
+    removeTyping();
+    appendAssistantMsg(`⚠️ ${e.message}`, [], 'error', null, null, new Date().toISOString());
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ── Message rendering ─────────────────────────────────────────────────────────
+function appendUserMsg(content, ts) {
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `
+    <div class="msg-avatar">You</div>
+    <div class="msg-body">
+      <div class="msg-meta"><span class="msg-role">You</span><span class="msg-time">${fmtTime(ts)}</span></div>
+      <div class="msg-content">${esc(content)}</div>
+    </div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollBottom();
+}
+
+function appendAssistantMsg(content, sources, intent, elapsed, model, ts) {
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  const srcHtml = (sources && sources.length) ? `
+    <div class="sources">
+      ${sources.map(s => `
+        <div class="source-tag" onclick="openFile('${esc(s.file)}')" title="Click to open">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          ${esc(s.file)} <span class="source-score">p.${s.pages.join(',')}</span>
+        </div>`).join('')}
+    </div>` : '';
+  const modelTag = model ? `<span class="msg-model-tag">${model}</span>` : '';
+  const elapsedT = elapsed ? `<span class="msg-elapsed">${elapsed}s</span>` : '';
+  const intentT  = intent && intent !== 'general' ? `<span class="intent-badge">${intent}</span>` : '';
+  div.innerHTML = `
+    <div class="msg-avatar">🤖</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-role">Intellidoc</span>
+        <span class="msg-time">${fmtTime(ts)}</span>
+        ${elapsedT}${intentT}${modelTag}
+      </div>
+      <div class="msg-content">${renderMd(content)}</div>
+      ${srcHtml}
+    </div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollBottom();
+}
+
+function showTyping() {
+  const div = document.createElement('div');
+  div.className='msg assistant'; div.id='typing-indicator';
+  div.innerHTML = `<div class="msg-avatar">🤖</div><div class="msg-body"><div class="msg-content"><div class="typing"><span></span><span></span><span></span></div></div></div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollBottom();
+}
+function removeTyping() { document.getElementById('typing-indicator')?.remove(); }
+
+function showWelcome() {
+  document.getElementById('messages').innerHTML = `
+    <div class="welcome" id="welcome-screen">
+      <div class="welcome-icon">📊</div>
+      <h2>Hello, Marketing Team</h2>
+      <p>Ask anything about your company documents. Running fully local — no internet or API key needed.</p>
+      <div class="welcome-model" id="welcome-model-info">Loading model info…</div>
+      <div class="welcome-chips">
+        <div class="chip" onclick="sendChip('Summarize all uploaded documents')">📋 Summarize documents</div>
+        <div class="chip" onclick="sendChip('What tables are in the documents?')">📊 Find tables</div>
+        <div class="chip" onclick="sendChip('Describe any images or charts in the documents')">🖼️ Analyze images</div>
+        <div class="chip" onclick="sendChip('What are the key marketing insights?')">💡 Key insights</div>
+      </div>
+    </div>`;
+  checkOllama();
+}
+
+// ── Upload ────────────────────────────────────────────────────────────────────
+function openUploadModal()  { document.getElementById('upload-modal').classList.add('open'); }
+function closeUploadModal() { document.getElementById('upload-modal').classList.remove('open'); }
+
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragging'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('dragging'); handleFiles(e.dataTransfer.files); });
+
+async function handleFiles(files) {
+  if (!files.length) return;
+  const results = document.getElementById('upload-results');
+  for (const file of files) {
+    const row = document.createElement('div');
+    row.className = 'upload-progress loading';
+    row.innerHTML = `<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg><span>Processing ${esc(file.name)}…</span>`;
+    results.appendChild(row);
+    try {
+      const fd = new FormData(); fd.append('file', file);
+      const d  = await (await fetch(`${API}/upload`, { method:'POST', body:fd })).json();
+      if (d.status === 'success') {
+        row.className = 'upload-progress success';
+        row.innerHTML = `✅ ${esc(d.file)} — ${d.chunks} chunks, ${d.images} images (${d.elapsed}s)`;
+        toast(`${d.file} ingested!`, 'success');
+      } else if (d.status === 'skipped') {
+        row.className = 'upload-progress';
+        row.innerHTML = `⏭️ ${esc(d.file)} — already in knowledge base`;
+      } else {
+        row.className = 'upload-progress error';
+        row.innerHTML = `❌ ${esc(file.name)}: ${d.message}`;
+      }
+    } catch(e) {
+      row.className = 'upload-progress error';
+      row.innerHTML = `❌ ${esc(file.name)}: Upload failed`;
+    }
+  }
+  await loadDocs();
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.panel-section').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function setLoading(v) { isLoading=v; document.getElementById('send-btn').disabled=v; }
+function scrollBottom() { const el=document.getElementById('chat-area'); el.scrollTop=el.scrollHeight; }
+function fmtTime(ts) { try { return new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); } catch { return ''; } }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderMd(text) {
+  return text
+    .replace(/```[\w]*\n?([\s\S]*?)```/g,'<pre><code>$1</code></pre>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/\*\*\*(.+?)\*\*\*/g,'<strong><em>$1</em></strong>')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/^[*\-] (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g,'<ul>$&</ul>')
+    .replace(/^\d+\. (.+)$/gm,'<li>$1</li>')
+    .replace(/\|(.+)\|\n\|[-| :]+\|\n((\|.+\|\n?)+)/g,(_,header,__,rows)=>{
+      const ths=header.split('|').filter(c=>c.trim()).map(c=>`<th>${c.trim()}</th>`).join('');
+      const trs=rows.trim().split('\n').map(r=>'<tr>'+r.split('|').filter(c=>c.trim()).map(c=>`<td>${c.trim()}</td>`).join('')+'</tr>').join('');
+      return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    })
+    .replace(/\n\n/g,'</p><p>').replace(/\n/g,'<br>')
+    .replace(/^(.)/,'<p>$1').replace(/(.)$/,'$1</p>');
+}
+
+let toastTimer;
+function toast(msg, type='') {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className='toast show '+type;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.className='toast',3000);
+}
+</script>
+</body>
+</html>
